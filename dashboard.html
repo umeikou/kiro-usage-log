@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiro 用量热力看板</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff;
+  --surface-2: #f5f1fb;
+  --ink-1: #1d1430;
+  --ink-2: #6b6484;
+  --ink-3: #9d97b3;
+  --line: #e6e0f3;
+  --accent: #5e35a8;
+  --accent-soft: #e4d5f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #171224;
+    --surface-2: #221a36;
+    --ink-1: #ece8f6;
+    --ink-2: #9d97b3;
+    --ink-3: #6b6484;
+    --line: #322848;
+    --accent: #a985e1;
+    --accent-soft: #322848;
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--surface);
+  color: var(--ink-1);
+  font: 14px/1.6 "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 920px; margin: 0 auto; padding: 40px 20px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+h1 { font-size: 20px; font-weight: 600; letter-spacing: .5px; }
+h1 .bar { display: inline-block; width: 8px; height: 20px; background: var(--accent); border-radius: 2px; margin-right: 10px; vertical-align: -3px; }
+.upd { color: var(--ink-3); font-size: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 28px; }
+.tile { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+.tl { font-size: 11px; letter-spacing: 2px; color: var(--ink-2); margin-bottom: 6px; }
+.tv { font-size: 22px; font-weight: 600; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.tv small { font-size: 12px; font-weight: 400; color: var(--ink-2); }
+section h2 { font-size: 13px; font-weight: 500; letter-spacing: 1px; color: var(--ink-2); margin-bottom: 14px; }
+.heatwrap { overflow-x: auto; padding-bottom: 8px; }
+.heat { position: relative; display: inline-block; min-width: 100%; }
+.months { position: relative; height: 18px; margin-left: 34px; }
+.months .m { position: absolute; left: calc(var(--col) * 15.5px); font-size: 11px; color: var(--ink-3); }
+.gridrow { display: flex; gap: 8px; }
+.dow { display: flex; flex-direction: column; gap: 2px; width: 26px; }
+.dow span { height: 13px; font-size: 10px; color: var(--ink-3); line-height: 13px; }
+.dow span:nth-child(2), .dow span:nth-child(4), .dow span:nth-child(6) { visibility: hidden; }
+.grid { display: flex; gap: 2px; }
+.col { display: flex; flex-direction: column; gap: 2px; }
+.c { display: block; width: 11px; height: 11px; border-radius: 2px; flex: none; }
+.c.nodata { background: var(--surface-2); outline: 1px solid var(--line); outline-offset: -1px; }
+.c:hover { outline: 2px solid var(--accent); outline-offset: -1px; cursor: default; }
+.legend { display: flex; align-items: center; gap: 2px; justify-content: flex-end; margin-top: 10px; font-size: 11px; color: var(--ink-3); }
+.legend .c { width: 10px; height: 10px; }
+.legend .nodata-l { background: var(--surface-2); outline: 1px solid var(--line); outline-offset: -1px; }
+.legend .gap { width: 8px; }
+#tip { position: fixed; z-index: 9; max-width: 320px; background: var(--ink-1); color: var(--surface);
+       font-size: 12px; line-height: 1.5; padding: 8px 12px; border-radius: 6px; pointer-events: none;
+       opacity: 0; transition: opacity .12s; }
+details { margin-top: 28px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+summary::marker { color: var(--accent); }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+th { color: var(--ink-2); font-weight: 500; font-size: 11px; letter-spacing: 1px; }
+td:not(:first-child) { color: var(--ink-1); }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line);
+         font-size: 11px; color: var(--ink-3); }
+footer code { color: var(--ink-2); }
+@media (max-width: 640px) { .wrap { padding: 24px 16px 48px; } .tv { font-size: 18px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="bar"></span>Kiro 用量热力看板</h1>
+    <span class="upd">数据更新于 2026-12-10 18:33</span>
+  </header>
+
+  <div class="tiles"><div class="tile"><div class="tl">本周期已用</div><div class="tv">2638.29<small> Credits</small></div></div><div class="tile"><div class="tl">周期上限</div><div class="tv">5000<small> Credits</small></div></div><div class="tile"><div class="tl">使用率</div><div class="tv">52.8%<small> </small></div></div><div class="tile"><div class="tl">活跃加量包</div><div class="tv">10000<small> Credits</small></div></div><div class="tile"><div class="tl">周期重置</div><div class="tv">2027-01-01<small> </small></div></div></div>
+
+  <section>
+    <h2>每日消耗 · Credits（最近 26 周）</h2>
+    <div class="heatwrap">
+      <div class="heat">
+        <div class="months"><span class="m" style="--col:2">7月</span><span class="m" style="--col:6">8月</span><span class="m" style="--col:11">9月</span><span class="m" style="--col:15">10月</span><span class="m" style="--col:19">11月</span><span class="m" style="--col:24">12月</span></div>
+        <div class="gridrow">
+          <div class="dow">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="grid"><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c" data-k="2026-12-10" style="background:#5e35a8"></i><i class="c nodata"></i><i class="c nodata"></i><i class="c nodata"></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <span>少</span><span class="gap"></span>
+      <i class="c" style="background:#e4d5f6"></i><i class="c" style="background:#cbb2ef"></i><i class="c" style="background:#a985e1"></i><i class="c" style="background:#8352cc"></i><i class="c" style="background:#5e35a8"></i>
+      <span class="gap"></span><span>多（峰值 2.17）</span>
+      <span class="gap"></span><i class="c nodata-l"></i><span>无记录</span>
+    </div>
+  </section>
+
+  <details>
+    <summary>完整数据表</summary>
+    <table>
+      <thead><tr><th>日期</th><th>星期</th><th>消耗</th><th>已用</th><th>使用率</th><th>订阅</th><th>重置日</th><th>状态</th></tr></thead>
+      <tbody><tr><td>2026-12-10</td><td>周四</td><td>+2.17</td><td>2638.29</td><td>52.8%</td><td>KIRO PRO MAX</td><td>2027-01-01</td><td>ok</td></tr></tbody>
+    </table>
+  </details>
+
+  <footer>
+    数据来源：Kiro 网关 <code>GetUsageLimits</code>，工作日 10:00 自动快照，随后自动提交至本仓库。
+    计费单位为 Credit（调用折算），非 token。看板由 <code>build_dashboard.py</code> 生成。
+  </footer>
+</div>
+<div id="tip"></div>
+<script>
+const tips = {"2026-12-10": "2026-12-10 周四 · 消耗 +2.17 Credits · 已用 2638.29"};
+const tip = document.getElementById('tip');
+document.addEventListener('mouseover', e => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (!k || !tips[k]) { tip.style.opacity = 0; return; }
+  tip.textContent = tips[k];
+  tip.style.opacity = 1;
+  const r = e.target.getBoundingClientRect();
+  const x = Math.min(r.left, window.innerWidth - 340);
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = (r.bottom + 8) + 'px';
+});
+</script>
+</body>
+</html>

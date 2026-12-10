@@ -197,6 +197,19 @@ def main():
         w.writerow(row)
 
     log(f"done: status={status} used={row['已用']} limit={row['上限']}")
+
+    # 重新生成看板（看板与 CSV 一起入库）
+    try:
+        import subprocess as _sp
+        r = _sp.run(["/usr/bin/python3", os.path.join(OUT_DIR, "build_dashboard.py")],
+                    capture_output=True, text=True, timeout=60)
+        if r.returncode == 0:
+            log(f"dashboard: {r.stdout.strip()}")
+        else:
+            log(f"dashboard: 生成失败 {r.stderr.strip()[:200]}")
+    except Exception as e:
+        log(f"dashboard: 异常 {e}")
+
     git_sync(row["日期"])
 
 

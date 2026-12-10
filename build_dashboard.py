@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""从 kiro_usage.csv 生成紫色热力看板 dashboard.html（单文件自包含）。"""
+import csv
+import html
+import json
+import os
+from datetime import datetime, timedelta
+
+OUT_DIR = os.path.expanduser("~/.kiro-usage")
+CSV_FILE = os.path.join(OUT_DIR, "kiro_usage.csv")
+HTML_FILE = os.path.join(OUT_DIR, "dashboard.html")
+TPL_FILE = os.path.join(OUT_DIR, "dashboard_template.html")
+
+RAMP = ["#e4d5f6", "#cbb2ef", "#a985e1", "#8352cc", "#5e35a8"]  # 浅→深，明度单调
+EMPTY = "#f2eef9"
+STEPS = len(RAMP)
+WEEKS = 26
+
+
+def read_rows():
+    if not os.path.exists(CSV_FILE):
+        return []
+    with open(CSV_FILE, encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def fnum(s):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def collect_entries(rows):
+    """整理记录并计算每日消耗（优先用差值列，缺失则按上一条快照求差）。"""
+    entries = []
+    prev_used = None
+    for r in rows:
+        used = fnum(r.get("已用"))
+        diff = fnum(r.get("较上次快照差值"))
+        if diff is None and used is not None and prev_used is not None:
+            diff = used - prev_used
+        prev_used = used if used is not None else prev_used
+        entries.append({
+            "date": r.get("日期", ""),
+            "weekday": r.get("星期", ""),
+            "diff": diff,
+            "diff_txt": "" if diff is None else f"{diff:+.2f}",
+            "used": used,
+            "used_txt": "" if used is None else f"{used:.2f}",
+            "limit": fnum(r.get("上限")),
+            "pct": fnum(r.get("使用率%")),
+            "pct_txt": "" if r.get("使用率%") in (None, "") else f"{r['使用率%']}%",
+            "bonus": fnum(r.get("活跃加量包额度")),
+            "reset": r.get("下次重置(UTC)", ""),
+            "sub": r.get("订阅", ""),
+            "status": r.get("状态", ""),
+        })
+    return entries
+
+
+def build_dashboard():
+    rows = read_rows()
+    if not rows:
+        return False
+    entries = collect_entries(rows)
+    last = entries[-1]
+    max_diff = max((e["diff"] for e in entries if e["diff"] is not None), default=0)
+    max_diff = max(max_diff, 1)
+
+    def level(diff):
+        if diff is None or diff <= 0:
+            return None
+        return min(STEPS - 1, int(diff / max_diff * STEPS))
+
+    # 日历热力：最后一条记录所在周为结尾，向前铺 WEEKS 周（周一为行首）
+    end = datetime.strptime(last["date"], "%Y-%m-%d").date()
+    end_sunday = end + timedelta(days=6 - end.weekday())
+    start = end_sunday - timedelta(days=WEEKS * 7 - 1)
+    by_date = {e["date"]: e for e in entries if e["date"]}
+
+    week_cols, month_marks, cells, tips = [], [], [], {}
+    w = start
+    while w <= end_sunday:
+        week_cols.append([w + timedelta(days=i) for i in range(7)])
+        w += timedelta(days=7)
+    for ci, week in enumerate(week_cols):
+        for d in week:
+            if d.day == 1:
+                month_marks.append((ci, f"{d.month}月"))
+                break
+    for week in week_cols:
+        for d in week:
+            key = d.isoformat()
+            e = by_date.get(key)
+            if e is None:
+                cells.append(f'<i class="c nodata"></i>')
+                continue
+            lv = level(e["diff"])
+            bg = RAMP[lv] if lv is not None else EMPTY
+            tips[key] = (f"{e['date']} {e['weekday']}"
+                         + (f" · 消耗 {e['diff']:+.2f} Credits" if e["diff"] is not None else "")
+                         + (f" · 已用 {e['used']:.2f}" if e["used"] is not None else "")
+                         + (f" · 状态 {e['status']}" if e["status"] != "ok" else ""))
+            cells.append(f'<i class="c" data-k="{key}" style="background:{bg}"></i>')
+
+    months_html = "".join(
+        f'<span class="m" style="--col:{ci}">{mm}</span>' for ci, mm in month_marks)
+
+    table_rows = "".join(
+        f'<tr><td>{e["date"]}</td><td>{e["weekday"]}</td><td>{e["diff_txt"]}</td>'
+        f'<td>{e["used_txt"]}</td><td>{e["pct_txt"]}</td><td>{html.escape(e["sub"])}</td>'
+        f'<td>{e["reset"]}</td><td>{html.escape(e["status"])}</td></tr>'
+        for e in reversed(entries))
+
+    legend = "".join(f'<i class="c" style="background:{c}"></i>' for c in RAMP)
+
+    tiles = [
+        ("本周期已用", "—" if last["used"] is None else f"{last['used']:.2f}", "Credits"),
+        ("周期上限", "—" if last["limit"] is None else f"{last['limit']:.0f}", "Credits"),
+        ("使用率", "—" if last["pct"] is None else f"{last['pct']:.1f}%", ""),
+        ("活跃加量包", "—" if last["bonus"] is None else f"{last['bonus']:.0f}", "Credits"),
+        ("周期重置", last["reset"] or "—", ""),
+    ]
+    tiles_html = "".join(
+        f'<div class="tile"><div class="tl">{t[0]}</div>'
+        f'<div class="tv">{html.escape(str(t[1]))}<small> {t[2]}</small></div></div>'
+        for t in tiles)
+
+    with open(TPL_FILE, encoding="utf-8") as f:
+        tpl = f.read()
+    out = (tpl.replace("__TILES__", tiles_html)
+              .replace("__MONTHS__", months_html)
+              .replace("__GRID__", "".join(cells))
+              .replace("__LEGEND__", legend)
+              .replace("__TABLE__", table_rows)
+              .replace("__TIPS__", json.dumps(tips, ensure_ascii=False))
+              .replace("__MAX_DIFF__", f"{max_diff:.2f}")
+              .replace("__WEEKS__", str(WEEKS))
+              .replace("__UPDATED__", datetime.now().strftime("%Y-%m-%d %H:%M")))
+    with open(HTML_FILE, "w", encoding="utf-8") as f:
+        f.write(out)
+    return True
+
+
+if __name__ == "__main__":
+    print("OK" if build_dashboard() else "NO DATA")
