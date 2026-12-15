@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """从 kiro_usage.csv 生成紫色热力看板 dashboard.html（单文件自包含）。"""
+import base64
 import csv
 import html
 import json
@@ -11,6 +12,7 @@ OUT_DIR = os.path.expanduser("~/.kiro-usage")
 CSV_FILE = os.path.join(OUT_DIR, "kiro_usage.csv")
 HTML_FILE = os.path.join(OUT_DIR, "dashboard.html")
 TPL_FILE = os.path.join(OUT_DIR, "dashboard_template.html")
+AVATAR_FILE = os.path.join(OUT_DIR, "avatar.jpg")
 
 RAMP = ["#e4d5f6", "#cbb2ef", "#a985e1", "#8352cc", "#5e35a8"]  # 浅→深，明度单调
 EMPTY = "#f2eef9"
@@ -128,6 +130,11 @@ def build_dashboard():
          "reset": e["reset"], "status": e["status"]}
         for e in entries]
 
+    avatar_uri = ""
+    if os.path.exists(AVATAR_FILE):
+        with open(AVATAR_FILE, "rb") as f:
+            avatar_uri = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+
     with open(TPL_FILE, encoding="utf-8") as f:
         tpl = f.read()
     out = (tpl.replace("__TILES__", tiles_html)
@@ -135,6 +142,7 @@ def build_dashboard():
               .replace("__GRID__", "".join(cells))
               .replace("__LEGEND__", legend)
               .replace("__ENTRIES__", json.dumps(entries_json, ensure_ascii=False))
+              .replace("__AVATAR__", avatar_uri)
               .replace("__TIPS__", json.dumps(tips, ensure_ascii=False))
               .replace("__MAX_DIFF__", f"{max_diff:.2f}")
               .replace("__WEEKS__", str(WEEKS))

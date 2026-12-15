@@ -84,12 +84,17 @@ th.sortable:hover { color: var(--ink-1); }
 th .arr { color: var(--accent); font-size: 10px; }
 .count { color: var(--ink-3); font-size: 12px; margin-left: auto; }
 section + section { margin-top: 28px; }
-.about p { margin: 0 0 10px; }
-.about strong { color: var(--ink-1); }
-.about a { color: var(--accent); text-decoration: none; }
-.about a:hover { text-decoration: underline; }
-.about .sig { color: var(--ink-2); font-size: 12.5px; border-top: 1px dashed var(--line);
-              padding-top: 10px; margin-top: 14px; }
+.profile { max-width: 560px; margin: 0 auto; text-align: center; }
+.profile .pavatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; display: block; margin: 4px auto 14px; }
+.profile .pname { font-family: Georgia, "Noto Serif SC", serif; font-size: 20px; font-weight: 600; color: var(--ink-1); }
+.profile .ptitle { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.profile .plabel { text-align: left; color: var(--ink-3); font-size: 11px; letter-spacing: 2px;
+                   border-top: 1px solid var(--line); margin-top: 18px; padding: 16px 0 10px; }
+.profile .plink { display: block; text-align: left; padding: 12px 16px; margin-bottom: 8px;
+                  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+                  color: var(--ink-1); text-decoration: none; font-size: 13.5px;
+                  transition: border-color .12s; }
+.profile .plink:hover { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 720px) { .charts { grid-template-columns: 1fr; } }
 details { margin-top: 28px; }
 summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
@@ -167,13 +172,16 @@ footer code { color: var(--ink-2); }
   </section>
 
   <section>
-    <h2>关于本站 · 于明浩的阅读列表</h2>
-    <div class="about">
-      <p>互联网上好文章很多，但大多数都"刷过就忘了"。这个网站做一件事：<strong>把值得留下来的内容，真正留下来。</strong></p>
-      <p><strong>它是什么</strong>——一份个人维护的跨平台阅读清单。微信公众号、小红书、即刻、知乎、掘金、CSDN，不管在哪里读到的好东西，都会收进来，统一沉淀在一个地方。每篇文章入库后，AI 会自动提炼最值得记的核心观点、可以直接引用的金句和 300 字以内的摘要——<strong>不是简单存链接，是把"值得记的部分"提出来。</strong></p>
-      <p><strong>每周你会收到什么</strong>——订阅后每周一早上的一封邮件，四个部分：<strong>本周金句</strong>（一句让人读完停下来想三秒的话）、<strong>本周数字</strong>（一个反直觉的具体数字）、<strong>本周简报</strong>（逐篇列出最值得记的观点）、<strong>精选文章</strong>（本周收藏列表，附原文链接）。不满意随时退订，底部一个链接，没有弹窗挽留。</p>
-      <p><strong>在哪里</strong>——<a href="https://umeikouagent.top">umeikouagent.top</a>：<a href="https://umeikouagent.top/list/">浏览完整文章列表和 AI 摘要</a> · <a href="https://umeikouagent.top/weekly/">查看历次周报合集</a> · 首页底部填写邮箱即可订阅。</p>
-      <p class="sig">内容由人工筛选，观点由 AI 提炼，风格由自己负责。</p>
+    <h2>个人介绍</h2>
+    <div class="profile">
+      <img class="pavatar" src="__AVATAR__" alt="头像">
+      <div class="pname">umeikou</div>
+      <div class="ptitle">CSDN D 端运营</div>
+      <div class="plabel">社交平台</div>
+      <a class="plink" href="https://x.com/minghaofisher?s=21" target="_blank" rel="noopener">X (Twitter)</a>
+      <a class="plink" href="https://github.com/YuandZhang" target="_blank" rel="noopener">GitHub</a>
+      <a class="plink" href="https://www.xiaohongshu.com/user/profile/593a140cdb2e6001a3fe583e?xsec_token=YBBTExo93sejIhvJSM0jkGCGY7Gc6oT5kPwOzbH_PY1lg=" target="_blank" rel="noopener">小红书</a>
+      <a class="plink" href="https://v.douyin.com/GKbOJDgzdH4/" target="_blank" rel="noopener">抖音</a>
     </div>
   </section>
 
