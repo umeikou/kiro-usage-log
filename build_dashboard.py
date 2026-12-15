@@ -108,12 +108,6 @@ def build_dashboard():
     months_html = "".join(
         f'<span class="m" style="--col:{ci}">{mm}</span>' for ci, mm in month_marks)
 
-    table_rows = "".join(
-        f'<tr><td>{e["date"]}</td><td>{e["weekday"]}</td><td>{e["diff_txt"]}</td>'
-        f'<td>{e["used_txt"]}</td><td>{e["pct_txt"]}</td><td>{html.escape(e["sub"])}</td>'
-        f'<td>{e["reset"]}</td><td>{html.escape(e["status"])}</td></tr>'
-        for e in reversed(entries))
-
     legend = "".join(f'<i class="c" style="background:{c}"></i>' for c in RAMP)
 
     tiles = [
@@ -128,13 +122,19 @@ def build_dashboard():
         f'<div class="tv">{html.escape(str(t[1]))}<small> {t[2]}</small></div></div>'
         for t in tiles)
 
+    entries_json = [
+        {"date": e["date"], "weekday": e["weekday"], "diff": e["diff"],
+         "used": e["used"], "pct": e["pct"], "sub": e["sub"],
+         "reset": e["reset"], "status": e["status"]}
+        for e in entries]
+
     with open(TPL_FILE, encoding="utf-8") as f:
         tpl = f.read()
     out = (tpl.replace("__TILES__", tiles_html)
               .replace("__MONTHS__", months_html)
               .replace("__GRID__", "".join(cells))
               .replace("__LEGEND__", legend)
-              .replace("__TABLE__", table_rows)
+              .replace("__ENTRIES__", json.dumps(entries_json, ensure_ascii=False))
               .replace("__TIPS__", json.dumps(tips, ensure_ascii=False))
               .replace("__MAX_DIFF__", f"{max_diff:.2f}")
               .replace("__WEEKS__", str(WEEKS))
