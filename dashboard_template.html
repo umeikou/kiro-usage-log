@@ -151,6 +151,7 @@ footer code { color: var(--ink-2); }
         <th class="sortable" data-k="date">日期<span class="arr"></span></th>
         <th>星期</th>
         <th class="sortable" data-k="diff">消耗<span class="arr"></span></th>
+        <th class="sortable" data-k="cost">预估费用<span class="arr"></span></th>
         <th class="sortable" data-k="used">已用<span class="arr"></span></th>
         <th class="sortable" data-k="pct">使用率<span class="arr"></span></th>
         <th>订阅</th><th>重置日</th><th>状态</th>
@@ -161,7 +162,8 @@ footer code { color: var(--ink-2); }
 
   <footer>
     数据来源：Kiro 网关 <code>GetUsageLimits</code>，工作日 10:00 自动快照，随后自动提交至本仓库。
-    计费单位为 Credit（调用折算），非 token。看板由 <code>build_dashboard.py</code> 生成。
+    计费单位为 Credit（调用折算），非 token。预估费用按 $100 / 5000 Credits、汇率 7.1 折算，仅供参考。
+    看板由 <code>build_dashboard.py</code> 生成。
   </footer>
 </div>
 <div id="tip"></div>
@@ -263,13 +265,19 @@ function drawLine(svg, pts, fmtY, opts) {
   drawLine(document.getElementById('chartPct'), pts, v => v.toFixed(0) + '%');
 })();
 
+/* 预估费用：$100 / 5000 Credits = $0.02 每 Credit，汇率 7.1（可按需调整） */
+const PRICE = { usd_per_credit: 100 / 5000, usd_cny: 7.1 };
+const ROWS = ENTRIES.map(e => Object.assign({}, e, {
+  cost: e.diff === null ? null : e.diff * PRICE.usd_per_credit * PRICE.usd_cny
+}));
+
 /* 数据查询表：筛选 + 排序 */
 const state = { key: 'date', dir: 'desc', from: null, to: null };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = (v, f) => v === null ? '—' : f(v);
 
 function render() {
-  let rows = ENTRIES.filter(e =>
+  let rows = ROWS.filter(e =>
     (!state.from || e.date >= state.from) && (!state.to || e.date <= state.to));
   const dir = state.dir === 'asc' ? 1 : -1;
   rows.sort((a, b) => {
@@ -282,10 +290,11 @@ function render() {
   document.getElementById('tbody').innerHTML = rows.map(e =>
     `<tr><td>${e.date}</td><td>${esc(e.weekday)}</td>`
     + `<td>${fmt(e.diff, v => (v >= 0 ? '+' : '') + v.toFixed(2))}</td>`
+    + `<td>${fmt(e.cost, v => '¥' + v.toFixed(2))}</td>`
     + `<td>${fmt(e.used, v => v.toFixed(2))}</td>`
     + `<td>${fmt(e.pct, v => v.toFixed(1) + '%')}</td>`
     + `<td>${esc(e.sub)}</td><td>${esc(e.reset)}</td><td>${esc(e.status)}</td></tr>`
-  ).join('') || '<tr><td colspan="8" style="color:var(--ink-3)">所选区间无记录</td></tr>';
+  ).join('') || '<tr><td colspan="9" style="color:var(--ink-3)">所选区间无记录</td></tr>';
   document.getElementById('rowCount').textContent =
     `${rows.length} 条 · ${rows.length ? rows[0].date + ' ~ ' + rows[rows.length-1].date : ''}`;
   document.querySelectorAll('th.sortable').forEach(th => {
