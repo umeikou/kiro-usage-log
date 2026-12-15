@@ -84,6 +84,12 @@ th.sortable:hover { color: var(--ink-1); }
 th .arr { color: var(--accent); font-size: 10px; }
 .count { color: var(--ink-3); font-size: 12px; margin-left: auto; }
 section + section { margin-top: 28px; }
+.about p { margin: 0 0 10px; }
+.about strong { color: var(--ink-1); }
+.about a { color: var(--accent); text-decoration: none; }
+.about a:hover { text-decoration: underline; }
+.about .sig { color: var(--ink-2); font-size: 12.5px; border-top: 1px dashed var(--line);
+              padding-top: 10px; margin-top: 14px; }
 @media (max-width: 720px) { .charts { grid-template-columns: 1fr; } }
 details { margin-top: 28px; }
 summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
@@ -102,7 +108,7 @@ footer code { color: var(--ink-2); }
 <div class="wrap">
   <header>
     <h1><span class="bar"></span>Kiro 用量热力看板</h1>
-    <span class="upd">数据更新于 2026-12-15 15:42</span>
+    <span class="upd">数据更新于 2026-12-15 15:46</span>
   </header>
 
   <div class="tiles"><div class="tile"><div class="tl">本周期已用</div><div class="tv">3170.35<small> Credits</small></div></div><div class="tile"><div class="tl">周期上限</div><div class="tv">5000<small> Credits</small></div></div><div class="tile"><div class="tl">使用率</div><div class="tv">63.4%<small> </small></div></div><div class="tile"><div class="tl">活跃加量包</div><div class="tv">10000<small> Credits</small></div></div><div class="tile"><div class="tl">周期重置</div><div class="tv">2027-01-01<small> </small></div></div></div>
@@ -158,6 +164,17 @@ footer code { color: var(--ink-2); }
       </tr></thead>
       <tbody id="tbody"></tbody>
     </table>
+  </section>
+
+  <section>
+    <h2>关于本站 · 于明浩的阅读列表</h2>
+    <div class="about">
+      <p>互联网上好文章很多，但大多数都"刷过就忘了"。这个网站做一件事：<strong>把值得留下来的内容，真正留下来。</strong></p>
+      <p><strong>它是什么</strong>——一份个人维护的跨平台阅读清单。微信公众号、小红书、即刻、知乎、掘金、CSDN，不管在哪里读到的好东西，都会收进来，统一沉淀在一个地方。每篇文章入库后，AI 会自动提炼最值得记的核心观点、可以直接引用的金句和 300 字以内的摘要——<strong>不是简单存链接，是把"值得记的部分"提出来。</strong></p>
+      <p><strong>每周你会收到什么</strong>——订阅后每周一早上的一封邮件，四个部分：<strong>本周金句</strong>（一句让人读完停下来想三秒的话）、<strong>本周数字</strong>（一个反直觉的具体数字）、<strong>本周简报</strong>（逐篇列出最值得记的观点）、<strong>精选文章</strong>（本周收藏列表，附原文链接）。不满意随时退订，底部一个链接，没有弹窗挽留。</p>
+      <p><strong>在哪里</strong>——<a href="https://umeikouagent.top">umeikouagent.top</a>：<a href="https://umeikouagent.top/list/">浏览完整文章列表和 AI 摘要</a> · <a href="https://umeikouagent.top/weekly/">查看历次周报合集</a> · 首页底部填写邮箱即可订阅。</p>
+      <p class="sig">内容由人工筛选，观点由 AI 提炼，风格由自己负责。</p>
+    </div>
   </section>
 
   <footer>
