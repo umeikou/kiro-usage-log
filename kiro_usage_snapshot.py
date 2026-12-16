@@ -9,8 +9,17 @@ import json
 import os
 import subprocess
 import sys
+import ssl
 import urllib.request
 import urllib.error
+
+def _ssl_context():
+    """优先用 certifi 的 CA 证书，避免 macOS Python 证书验证失败。"""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 from datetime import datetime, timezone
 
 FORCE = "--force" in sys.argv
@@ -66,7 +75,7 @@ def fetch_usage(auth):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
             return resp.status, json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()[:500]
