@@ -67,7 +67,8 @@ def build_dashboard():
     if not rows:
         return False
     entries = collect_entries(rows)
-    last = entries[-1]
+    # 以最近一条成功记录作为「当前状态」；末尾若是失败行不能把卡片刷成空
+    last = next((e for e in reversed(entries) if e["used"] is not None), entries[-1])
     max_diff = max((e["diff"] for e in entries if e["diff"] is not None), default=0)
     max_diff = max(max_diff, 1)
 
@@ -80,7 +81,14 @@ def build_dashboard():
     end = datetime.strptime(last["date"], "%Y-%m-%d").date()
     end_sunday = end + timedelta(days=6 - end.weekday())
     start = end_sunday - timedelta(days=WEEKS * 7 - 1)
-    by_date = {e["date"]: e for e in entries if e["date"]}
+    # 同一天有多条记录时优先取成功（ok）记录，避免失败行覆盖当天热力格
+    by_date = {}
+    for e in entries:
+        if not e["date"]:
+            continue
+        cur = by_date.get(e["date"])
+        if cur is None or e["status"] == "ok" or cur["status"] != "ok":
+            by_date[e["date"]] = e
 
     week_cols, month_marks, cells, tips = [], [], [], {}
     w = start

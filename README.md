@@ -11,12 +11,12 @@
 | 订阅 | KIRO PRO MAX |
 | 计费单位 | Credit（按调用折算，非 token） |
 | 数据来源 | Kiro 网关 `AmazonCodeWhispererService.GetUsageLimits` API |
-| 记录频率 | 工作日每天 10:00（macOS launchd 定时） |
+| 记录频率 | 工作日每天 10:00 基准（macOS launchd，错过自动补跑） |
 
 ## 工作原理
 
 ```
-launchd (工作日 10:00)
+launchd（工作日 10:00 + 每小时心跳 + 开机/登录触发）
   └─ kiro_usage_snapshot.py
        ├─ 读取 ~/.aws/sso/cache/kiro-auth-token.json（Kiro 登录凭证，不入库）
        ├─ 调用 GetUsageLimits 获取当前周期用量
@@ -24,6 +24,16 @@ launchd (工作日 10:00)
        ├─ build_dashboard.py 重新生成 dashboard.html
        └─ git commit + push（推送失败时本地保留，下次自动补推）
 ```
+
+## 补跑机制（10 点没开机 / 网络未就绪）
+
+- 触发条件由脚本守卫判断：自动触发时仅在**工作日 10:00 之后**、且**当天还没有 ok 成功记录**时才抓取
+- launchd 三路触发：`StartCalendarInterval`（工作日 10:00 基准）、`StartInterval` 每小时心跳（关机/休眠醒来后自动补跑）、`RunAtLoad`（开机/登录时若已过 10 点立即补跑）
+- 网络瞬时失败（DNS 未就绪、超时、5xx/429）脚本内自动重试 4 次（间隔 5/10/20/30 秒）；仍失败则当天只写入一条失败行，等下一次触发（最多 1 小时）再试
+- `token_expired` 需 Kiro 桌面端启动刷新凭证，心跳触发会在凭证刷新后自动补记
+- 当天若已有失败行、后来成功补记：CSV 会追加一条 `ok` 行，看板按成功记录展示当天数据
+- git 推送失败的本地提交会在下一次触发（包括跳过抓取的轮次）自动补推
+- 若整天开机时间均早于 10:00 则按正常 10:00 计划执行；若整天未开机当天无法补记（API 只有累计值），消耗会并入下一次快照的差值
 
 ## 文件说明
 

@@ -2,24 +2,25 @@
 # -*- coding: utf-8 -*-
 """
 Kiro 用量快照：调用 GetUsageLimits，追加写入 CSV。
-由 launchd 工作日 10:00 触发，也可手动运行（python3 kiro_usage_snapshot.py）。
+
+由 launchd 驱动（工作日 10:00 基准 + 每小时补跑心跳 + 开机/登录触发），
+也可手动运行（python3 kiro_usage_snapshot.py，--force 强制补记）。
+
+补跑逻辑（针对「10 点没开机 / 刚唤醒网络未就绪」场景）：
+- 周末或工作日 10:00 之前：自动触发直接跳过（--force 除外）
+- 当天已有成功（ok）记录：跳过抓取，但仍会尝试补推积压的 git 提交
+- 当天尚未成功：任何一次触发（开机 / 唤醒 / 每小时心跳）都会尝试抓取；
+  网络瞬时失败按 RETRY_DELAYS 自动重试；当天只写入第一条失败行，后续失败只记日志
 """
 import csv
 import json
 import os
+import ssl
 import subprocess
 import sys
-import ssl
-import urllib.request
+import time
 import urllib.error
-
-def _ssl_context():
-    """优先用 certifi 的 CA 证书，避免 macOS Python 证书验证失败。"""
-    try:
-        import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        return ssl.create_default_context()
+import urllib.request
 from datetime import datetime, timezone
 
 FORCE = "--force" in sys.argv
@@ -33,6 +34,11 @@ LOG_FILE = os.path.join(OUT_DIR, "snapshot.log")
 ENDPOINT = "https://codewhisperer.us-east-1.amazonaws.com/"
 TARGET = "AmazonCodeWhispererService.GetUsageLimits"
 
+SNAPSHOT_HOUR = 10                    # 工作日最早自动抓取时间（本地时间）
+RETRY_DELAYS = (5, 10, 20, 30)        # 网络失败后的重试间隔（秒），共 1 + 4 次尝试
+RETRYABLE_HTTP = (429, 500, 502, 503, 504)
+GIT_TIMEOUT = 60
+
 CSV_COLUMNS = [
     "日期", "星期", "时间", "订阅", "资源类型", "已用", "上限",
     "使用率%", "较上次快照差值", "活跃加量包额度", "下次重置(UTC)",
@@ -40,6 +46,15 @@ CSV_COLUMNS = [
 ]
 
 WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def _ssl_context():
+    """优先用 certifi 的 CA 证书，避免 macOS Python 证书验证失败。"""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 
 
 def log(msg):
@@ -81,6 +96,37 @@ def fetch_usage(auth):
         return e.code, e.read().decode()[:500]
 
 
+def fetch_usage_with_retry():
+    """带重试的抓取。返回 (status, data)。仅对网络错误 / 5xx / 429 重试。"""
+    status, data = "ok", {}
+    attempts = 1 + len(RETRY_DELAYS)
+    for i in range(attempts):
+        try:
+            auth = load_token()
+        except FileNotFoundError:
+            return "no_token", {}
+        except Exception as e:
+            log(f"token 读取异常: {e}")
+            return "token_error", {}
+        if token_expired(auth):
+            return "token_expired", {}   # 凭证过期由 Kiro 桌面端刷新，等下次触发再试
+        try:
+            code, resp = fetch_usage(auth)
+        except Exception as e:
+            status, data = f"error_{type(e).__name__}", {}
+            log(f"异常（第 {i + 1}/{attempts} 次）: {e}")
+        else:
+            if code == 200:
+                return "ok", resp
+            log(f"API 失败: {code} {str(resp)[:300]}")
+            status, data = f"http_{code}", {}
+            if code not in RETRYABLE_HTTP:
+                return status, {}
+        if i < len(RETRY_DELAYS):
+            time.sleep(RETRY_DELAYS[i])
+    return status, data
+
+
 def fmt_epoch(v):
     try:
         return datetime.fromtimestamp(float(v), tz=timezone.utc).strftime("%Y-%m-%d")
@@ -88,23 +134,67 @@ def fmt_epoch(v):
         return ""
 
 
-def git_sync(row_date):
-    """提交并推送当天记录到远程仓库；无 remote 或网络失败时仅本地提交。"""
-    def g(*args):
-        return subprocess.run(["git", "-C", OUT_DIR, *args],
-                              capture_output=True, text=True, timeout=60)
+def read_rows():
+    if not os.path.exists(CSV_FILE):
+        return []
+    with open(CSV_FILE, encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
 
-    if g("rev-parse", "--is-inside-work-tree").returncode != 0:
+
+def today_statuses(now):
+    day = f"{now:%Y-%m-%d}"
+    return [r.get("状态", "") for r in read_rows() if r.get("日期") == day]
+
+
+def auto_skip_reason(now):
+    """自动触发（非 --force）时的跳过原因；返回 None 表示应执行抓取。"""
+    if now.weekday() >= 5:
+        return "周末"
+    if now.hour < SNAPSHOT_HOUR:
+        return f"未到抓取时间（{SNAPSHOT_HOUR}:00 起）"
+    return None
+
+
+def _git(*args, timeout=GIT_TIMEOUT):
+    try:
+        return subprocess.run(["git", "-C", OUT_DIR, *args],
+                              capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "",
+                                           f"git {' '.join(args)} 超时（{timeout}s）")
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(args, 127, "", "git 不可用")
+
+
+def git_push_pending():
+    """本地有未推送提交时补推（无积压时静默返回）。"""
+    if _git("rev-parse", "--is-inside-work-tree").returncode != 0:
+        return
+    if _git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}").returncode != 0:
+        return
+    ahead = _git("rev-list", "--count", "@{u}..HEAD")
+    if ahead.returncode != 0 or ahead.stdout.strip() in ("", "0"):
+        return
+    n = ahead.stdout.strip()
+    r = _git("push", "origin", "HEAD")
+    if r.returncode == 0:
+        log(f"git: 已补推 {n} 个本地提交")
+    else:
+        log(f"git: 补推失败（{n} 个提交保留本地）: {r.stderr.strip()[:200]}")
+
+
+def git_sync(row_date):
+    """提交并推送当天记录到远程仓库；失败时仅本地提交，后续触发会补推。"""
+    if _git("rev-parse", "--is-inside-work-tree").returncode != 0:
         log("git: 未初始化仓库，跳过")
         return
 
-    g("add", "-A")
-    if not g("diff", "--cached", "--quiet").returncode == 1:  # 没有变更
+    _git("add", "-A")
+    if _git("diff", "--cached", "--quiet").returncode != 1:  # 没有变更
         log("git: 无变更")
         return
-    msg = f"usage snapshot {row_date}"
-    if g("commit", "-m", msg).returncode == 0:
-        r = g("push", "origin", "HEAD")
+    if _git("commit", "-m", f"usage snapshot {row_date}").returncode == 0:
+        r = _git("push", "origin", "HEAD")
         if r.returncode == 0:
             log("git: 已推送到远程")
         else:
@@ -115,29 +205,20 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     now = datetime.now()
 
-    # 已有今天的记录就跳过（--force 可强制补记）
-    if not FORCE and os.path.exists(CSV_FILE):
-        with open(CSV_FILE, encoding="utf-8-sig") as f:
-            if any(row.get("日期") == f"{now:%Y-%m-%d}" for row in csv.DictReader(f)):
-                log("skip: 今天已有记录")
-                return
+    if not FORCE:
+        reason = auto_skip_reason(now)
+        if reason:
+            log(f"skip: {reason}")
+            git_push_pending()
+            return
+        if "ok" in today_statuses(now):
+            log("skip: 今天已有成功记录")
+            git_push_pending()
+            return
 
-    status, data = "ok", {}
-    try:
-        auth = load_token()
-        if token_expired(auth):
-            status = "token_expired"
-        code, resp = fetch_usage(auth)
-        if code != 200:
-            status = f"http_{code}"
-            log(f"API 失败: {code} {str(resp)[:300]}")
-        else:
-            data = resp
-    except FileNotFoundError:
-        status = "no_token"
-    except Exception as e:
-        status = f"error_{type(e).__name__}"
-        log(f"异常: {e}")
+    status, data = fetch_usage_with_retry()
+    if status == "ok" and not data.get("usageBreakdownList"):
+        status = "empty_response"
 
     row = {
         "日期": f"{now:%Y-%m-%d}",
@@ -155,7 +236,7 @@ def main():
         "状态": status,
     }
 
-    if data.get("usageBreakdownList"):
+    if status == "ok" and data.get("usageBreakdownList"):
         sub = data.get("subscriptionInfo", {})
         breakdowns = data["usageBreakdownList"]
         b = next((x for x in breakdowns if x.get("resourceType") == "CREDIT"), breakdowns[0])
@@ -197,6 +278,11 @@ def main():
             json.dump({"used": used, "next_reset": row["下次重置(UTC)"],
                        "snapshot_at": f"{now:%Y-%m-%d %H:%M:%S}"}, f, ensure_ascii=False)
 
+    # 失败时：当天已有记录（成功或失败）则不再追加，等下一次触发重试（--force 除外）
+    if not FORCE and status != "ok" and today_statuses(now):
+        log(f"失败未入库（今天已有记录，等下次触发重试）: status={status}")
+        return
+
     # 追加 CSV（utf-8-sig，Excel 直接打开不乱码）
     is_new = not os.path.exists(CSV_FILE)
     with open(CSV_FILE, "a", newline="", encoding="utf-8-sig") as f:
@@ -209,9 +295,8 @@ def main():
 
     # 重新生成看板（看板与 CSV 一起入库）
     try:
-        import subprocess as _sp
-        r = _sp.run(["/usr/bin/python3", os.path.join(OUT_DIR, "build_dashboard.py")],
-                    capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["/usr/bin/python3", os.path.join(OUT_DIR, "build_dashboard.py")],
+                           capture_output=True, text=True, timeout=60)
         if r.returncode == 0:
             log(f"dashboard: {r.stdout.strip()}")
         else:
