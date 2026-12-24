@@ -143,7 +143,7 @@ footer code { color: var(--ink-2); }
     <h2>图表 · 近 30 天</h2>
     <div class="charts">
       <div class="chart-card"><h3>每日消耗 · Credits</h3><svg id="chartLine" viewBox="0 0 560 240"></svg></div>
-      <div class="chart-card"><h3>使用率走势 · %</h3><svg id="chartPct" viewBox="0 0 560 240"></svg></div>
+      <div class="chart-card"><h3>使用率走势 · %（含加量包）</h3><svg id="chartPct" viewBox="0 0 560 240"></svg></div>
     </div>
   </section>
 
@@ -189,7 +189,8 @@ footer code { color: var(--ink-2); }
 
   <footer>
     数据来源：Kiro 网关 <code>GetUsageLimits</code>，工作日 10:00 自动快照，随后自动提交至本仓库。
-    计费单位为 Credit（调用折算），非 token。预估费用按 $100 / 5000 Credits、汇率 7.1 折算，仅供参考。
+    计费单位为 Credit（调用折算），非 token。使用率 =（主额度已用 + 本周期加量包累计消耗）/ 周期上限，超过 100% 表示已动用加量包。
+    预估费用按 $100 / 5000 Credits、汇率 7.1 折算，仅供参考。
     看板由 <code>build_dashboard.py</code> 生成。
   </footer>
 </div>
@@ -290,7 +291,9 @@ function drawLine(svg, pts, fmtY, opts) {
   const days = ENTRIES.filter(e => e.pct !== null).slice(-30);
   const pts = days.map(e => ({
     x: e.date.slice(5).replace('-', '/'), y: e.pct, k: '__p_' + e.date,
-    tip: `${e.date} · 使用率 ${e.pct.toFixed(1)}% · 已用 ${e.used !== null ? e.used.toFixed(2) : '—'} Credits · ${e.reset ? '重置 ' + e.reset : ''}`
+    tip: `${e.date} · 使用率 ${e.pct.toFixed(1)}% · 已用 ${e.used !== null ? e.used.toFixed(2) : '—'} Credits`
+      + (e.cycle_bonus ? ` · 加量包累计 ${e.cycle_bonus.toFixed(2)}` : '')
+      + ` · ${e.reset ? '重置 ' + e.reset : ''}`
   }));
   drawLine(document.getElementById('chartPct'), pts, v => v.toFixed(0) + '%');
 })();

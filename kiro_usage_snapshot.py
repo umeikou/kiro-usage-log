@@ -286,13 +286,19 @@ def main():
         diff = "" if total_delta is None else f"{total_delta:+g}"
         bonus_diff = "" if bonus_delta is None else f"{bonus_delta:g}"
 
+        # 本周期加量包累计消耗（同一重置周期内累加，用于使用率）
+        if prev and prev.get("next_reset") == reset and bonus_delta is not None:
+            cycle_bonus_used = round(prev.get("cycle_bonus_used", 0) + bonus_delta, 2)
+        else:
+            cycle_bonus_used = 0.0
+
         limit = b.get("usageLimitWithPrecision", b.get("usageLimit", 0))
         row.update({
             "订阅": sub.get("subscriptionTitle", ""),
             "资源类型": b.get("resourceType", ""),
             "已用": round(used, 2),
             "上限": limit,
-            "使用率%": round(used / limit * 100, 1) if limit else "",
+            "使用率%": round((used + cycle_bonus_used) / limit * 100, 1) if limit else "",
             "较上次快照差值": diff,
             "活跃加量包额度": round(bonus_active, 0),
             "加量包较上次差值": bonus_diff,
@@ -303,6 +309,7 @@ def main():
         with open(LAST_SNAPSHOT, "w", encoding="utf-8") as f:
             json.dump({"used": used, "next_reset": reset,
                        "bonus_remaining": round(bonus_active, 2),
+                       "cycle_bonus_used": cycle_bonus_used,
                        "snapshot_at": f"{now:%Y-%m-%d %H:%M:%S}"}, f, ensure_ascii=False)
 
     # 失败时：当天已有记录（成功或失败）则不再追加，等下一次触发重试（--force 除外）

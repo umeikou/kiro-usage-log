@@ -38,12 +38,21 @@ def collect_entries(rows):
     """整理记录并计算每日消耗（优先用差值列，缺失则按上一条快照求差）。"""
     entries = []
     prev_used = None
+    prev_reset = None
+    cycle_bonus = 0.0
     for r in rows:
         used = fnum(r.get("已用"))
+        bonus_diff = fnum(r.get("加量包较上次差值"))
         diff = fnum(r.get("较上次快照差值"))
         if diff is None and used is not None and prev_used is not None:
             diff = used - prev_used
         prev_used = used if used is not None else prev_used
+        reset_v = r.get("下次重置(UTC)", "")
+        if used is not None and reset_v != prev_reset:
+            cycle_bonus = 0.0
+            prev_reset = reset_v
+        if bonus_diff is not None:
+            cycle_bonus = round(cycle_bonus + bonus_diff, 2)
         entries.append({
             "date": r.get("日期", ""),
             "weekday": r.get("星期", ""),
@@ -55,8 +64,9 @@ def collect_entries(rows):
             "pct": fnum(r.get("使用率%")),
             "pct_txt": "" if r.get("使用率%") in (None, "") else f"{r['使用率%']}%",
             "bonus": fnum(r.get("活跃加量包额度")),
-            "bonus_diff": fnum(r.get("加量包较上次差值")),
-            "reset": r.get("下次重置(UTC)", ""),
+            "bonus_diff": bonus_diff,
+            "cycle_bonus": cycle_bonus if used is not None else None,
+            "reset": reset_v,
             "sub": r.get("订阅", ""),
             "status": r.get("状态", ""),
         })
@@ -127,7 +137,7 @@ def build_dashboard():
     tiles = [
         ("本周期已用", "—" if last["used"] is None else f"{last['used']:.2f}", "Credits"),
         ("周期上限", "—" if last["limit"] is None else f"{last['limit']:.0f}", "Credits"),
-        ("使用率", "—" if last["pct"] is None else f"{last['pct']:.1f}%", ""),
+        ("使用率（含加量包）", "—" if last["pct"] is None else f"{last['pct']:.1f}%", ""),
         ("活跃加量包", "—" if last["bonus"] is None else f"{last['bonus']:.0f}", "Credits"),
         ("周期重置", last["reset"] or "—", ""),
     ]
@@ -140,6 +150,7 @@ def build_dashboard():
         {"date": e["date"], "weekday": e["weekday"], "diff": e["diff"],
          "used": e["used"], "pct": e["pct"], "sub": e["sub"],
          "bonus": e["bonus"], "bonus_diff": e["bonus_diff"],
+         "cycle_bonus": e["cycle_bonus"],
          "reset": e["reset"], "status": e["status"]}
         for e in entries]
 
