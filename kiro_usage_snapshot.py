@@ -327,6 +327,17 @@ def main():
 
     log(f"done: status={status} used={row['已用']} limit={row['上限']}")
 
+    # 统计每日消息量（用户提问 / 助手回复 / 工具调用）
+    try:
+        r = subprocess.run(["/usr/bin/python3", os.path.join(OUT_DIR, "kiro_message_stats.py")],
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode == 0:
+            log(f"messages: {r.stdout.strip()}")
+        else:
+            log(f"messages: 失败 {r.stderr.strip()[:200]}")
+    except Exception as e:
+        log(f"messages: 异常 {e}")
+
     # 重新生成看板（看板与 CSV 一起入库）
     try:
         r = subprocess.run(["/usr/bin/python3", os.path.join(OUT_DIR, "build_dashboard.py")],

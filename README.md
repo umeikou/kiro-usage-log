@@ -21,6 +21,7 @@ launchd（工作日 10:00 + 每小时心跳 + 开机/登录触发）
        ├─ 读取 ~/.aws/sso/cache/kiro-auth-token.json（Kiro 登录凭证，不入库）
        ├─ 调用 GetUsageLimits 获取当前周期用量
        ├─ 追加一行到 kiro_usage.csv（utf-8-sig，Excel 友好）
+       ├─ kiro_message_stats.py 扫描 ~/.kiro/sessions/**/messages.jsonl，写入 kiro_messages.csv
        ├─ build_dashboard.py 重新生成 dashboard.html
        └─ git commit + push（推送失败时本地保留，下次自动补推）
 ```
@@ -43,6 +44,8 @@ launchd（工作日 10:00 + 每小时心跳 + 开机/登录触发）
 | `dashboard.html` | 热力看板（自动生成，勿手改） |
 | `dashboard_template.html` | 看板 HTML 模板 |
 | `kiro_usage_snapshot.py` | 快照 + 同步主脚本 |
+| `kiro_message_stats.py` | 每日消息量统计：扫描本机会话日志，输出会话数 / 用户提问 / 助手回复 / 工具调用 / 轮次 |
+| `kiro_messages.csv` | 每日消息量统计结果（按本地时区自然日，统计近 60 天） |
 | `build_dashboard.py` | 看板生成器（从 CSV 渲染，紫色 sequential 色阶） |
 
 ## 活跃加量包与消耗计算
@@ -70,6 +73,19 @@ API 的 `currentUsageWithPrecision` 只统计主额度：主额度用满后 `已
 - 周一至周五有记录；周末与节假日为空格
 - 鼠标悬停显示当天明细；「完整数据表」折叠了全部历史记录
 
+## 性价比分析
+
+看板「性价比 · Credits 与消息量」区块：
+
+- 指标：近 7 日 Credits / 提问、Credits / 会话、每 Credit 工具调用数、每 Credit 助手回复数
+- 散点图（可切换横轴：用户提问 / 会话数 / 助手回复 / 工具调用）：每个点是一天，虚线为线性趋势线，标注 Pearson r
+- 每日 Credits（柱）vs 工具调用（线）组合图
+- 性价比走势：每用户提问 Credits
+- 数据表新增会话、提问、助手回复、工具调用、Credits/提问列
+
+> 口径说明：Credits 是两次快照之间的消耗（前一日 10:00 至当日 10:00），消息量按自然日统计，因此相关性为近似参考；
+> 且 Credits 受任务复杂度影响很大，早期样本（8 天左右）相关性仅供参考，样本越多越稳定。
+
 ## 本地复现
 
 ```bash
@@ -77,7 +93,8 @@ API 的 `currentUsageWithPrecision` 只统计主额度：主额度用满后 `已
 python3 kiro_usage_snapshot.py            # 当天已记录则跳过
 python3 kiro_usage_snapshot.py --force    # 强制补记一条
 
-# 只重新生成看板
+# 只重新统计消息量 / 重新生成看板
+python3 kiro_message_stats.py
 python3 build_dashboard.py
 ```
 
