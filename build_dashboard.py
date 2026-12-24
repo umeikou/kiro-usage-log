@@ -55,6 +55,7 @@ def collect_entries(rows):
             "pct": fnum(r.get("使用率%")),
             "pct_txt": "" if r.get("使用率%") in (None, "") else f"{r['使用率%']}%",
             "bonus": fnum(r.get("活跃加量包额度")),
+            "bonus_diff": fnum(r.get("加量包较上次差值")),
             "reset": r.get("下次重置(UTC)", ""),
             "sub": r.get("订阅", ""),
             "status": r.get("状态", ""),
@@ -111,7 +112,10 @@ def build_dashboard():
             bg = RAMP[lv] if lv is not None else EMPTY
             tips[key] = (f"{e['date']} {e['weekday']}"
                          + (f" · 消耗 {e['diff']:+.2f} Credits" if e["diff"] is not None else "")
+                         + (f"（含加量包 {e['bonus_diff']:.2f}）"
+                            if e["bonus_diff"] else "")
                          + (f" · 已用 {e['used']:.2f}" if e["used"] is not None else "")
+                         + (f" · 加量包剩余 {e['bonus']:.0f}" if e["bonus"] is not None else "")
                          + (f" · 状态 {e['status']}" if e["status"] != "ok" else ""))
             cells.append(f'<i class="c" data-k="{key}" style="background:{bg}"></i>')
 
@@ -135,6 +139,7 @@ def build_dashboard():
     entries_json = [
         {"date": e["date"], "weekday": e["weekday"], "diff": e["diff"],
          "used": e["used"], "pct": e["pct"], "sub": e["sub"],
+         "bonus": e["bonus"], "bonus_diff": e["bonus_diff"],
          "reset": e["reset"], "status": e["status"]}
         for e in entries]
 

@@ -41,8 +41,8 @@ GIT_TIMEOUT = 60
 
 CSV_COLUMNS = [
     "日期", "星期", "时间", "订阅", "资源类型", "已用", "上限",
-    "使用率%", "较上次快照差值", "活跃加量包额度", "下次重置(UTC)",
-    "超量单价$/Credit", "状态",
+    "使用率%", "较上次快照差值", "活跃加量包额度", "加量包较上次差值",
+    "下次重置(UTC)", "超量单价$/Credit", "状态",
 ]
 
 WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
@@ -125,6 +125,29 @@ def fetch_usage_with_retry():
         if i < len(RETRY_DELAYS):
             time.sleep(RETRY_DELAYS[i])
     return status, data
+
+
+def compute_delta(prev, used, reset, bonus_remaining):
+    """计算与上次快照的消耗差值。
+
+    本周期额度（used）先扣，扣满后 API 的 used 会停在 cap 不再增长，
+    超出部分消耗的是「活跃加量包」，表现为 bonus_remaining 减少。
+    因此同一周期内的实际消耗 = 主额度增量 + 加量包减少量（加量包新增/过期不计为负消耗）。
+    返回 (总差值, 加量包差值)；无法比较时返回 (None, None)。
+    """
+    if not prev or prev.get("next_reset") != reset:
+        return None, None
+    used_delta = used - prev.get("used", 0)
+    if used_delta < 0:
+        used_delta = 0.0
+    bonus_delta = 0.0
+    prev_bonus = prev.get("bonus_remaining")
+    if prev_bonus is not None:
+        bonus_delta = prev_bonus - bonus_remaining
+        if bonus_delta < 0:      # 新增加量包 / 补发导致剩余变多，不算消耗
+            bonus_delta = 0.0
+    total = used_delta + bonus_delta
+    return round(total, 2), round(bonus_delta, 2)
 
 
 def fmt_epoch(v):
@@ -231,6 +254,7 @@ def main():
         "使用率%": "",
         "较上次快照差值": "",
         "活跃加量包额度": "",
+        "加量包较上次差值": "",
         "下次重置(UTC)": "",
         "超量单价$/Credit": "",
         "状态": status,
@@ -249,17 +273,18 @@ def main():
             except Exception:
                 prev = None
 
-        diff = ""
         used = b.get("currentUsageWithPrecision", 0)
-        # 仅当重置周期没变时才计算差值
-        if prev and prev.get("next_reset") == fmt_epoch(b.get("nextDateReset")):
-            d = round(used - prev.get("used", 0), 2)
-            diff = f"{d:+g}"
+        reset = fmt_epoch(b.get("nextDateReset"))
 
         bonus_active = 0
         for bonus in b.get("bonuses", []):
             if bonus.get("status") == "ACTIVE":
                 bonus_active += bonus.get("usageLimit", 0) - bonus.get("currentUsage", 0)
+
+        # 仅当重置周期没变时才计算差值；超出主额度后的消耗从加量包剩余量倒推
+        total_delta, bonus_delta = compute_delta(prev, used, reset, bonus_active)
+        diff = "" if total_delta is None else f"{total_delta:+g}"
+        bonus_diff = "" if bonus_delta is None else f"{bonus_delta:g}"
 
         limit = b.get("usageLimitWithPrecision", b.get("usageLimit", 0))
         row.update({
@@ -270,12 +295,14 @@ def main():
             "使用率%": round(used / limit * 100, 1) if limit else "",
             "较上次快照差值": diff,
             "活跃加量包额度": round(bonus_active, 0),
-            "下次重置(UTC)": fmt_epoch(b.get("nextDateReset")),
+            "加量包较上次差值": bonus_diff,
+            "下次重置(UTC)": reset,
             "超量单价$/Credit": b.get("overageRate", ""),
         })
 
         with open(LAST_SNAPSHOT, "w", encoding="utf-8") as f:
-            json.dump({"used": used, "next_reset": row["下次重置(UTC)"],
+            json.dump({"used": used, "next_reset": reset,
+                       "bonus_remaining": round(bonus_active, 2),
                        "snapshot_at": f"{now:%Y-%m-%d %H:%M:%S}"}, f, ensure_ascii=False)
 
     # 失败时：当天已有记录（成功或失败）则不再追加，等下一次触发重试（--force 除外）
